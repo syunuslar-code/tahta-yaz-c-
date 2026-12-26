@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tahta Yazıcı Robot — Rev. 3 · Minimal Braket</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090e1a;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #canvasContainer {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    /* İnce özel scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); }
+    ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.85); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 1); }
+    input[type="range"] { height: 5px; }
+  </style>
+</head>
+<body class="text-slate-100 select-none">
+  <div id="canvasContainer">
+    <!-- Üst Başlık Çubuğu -->
+    <div class="fixed top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 sm:gap-3 bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-full px-4 py-1.5 shadow-2xl whitespace-nowrap max-w-[96vw]">
+      <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+      <span class="text-xs sm:text-sm font-semibold tracking-tight text-white">Tahta Yazıcı Robot · Rev. 3 · Minimal Braket</span>
+      <span id="topStatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">0° Yazım</span>
+      <span id="topBracketBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Braket -68% Plastik</span>
+      <span id="topConflictBadge" class="hidden md:inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40">2 Minik Temas</span>
+    </div>
+
+    <!-- Sol Kontrol Paneli (Katlanabilir) -->
+    <div class="fixed top-14 left-3 z-20 max-w-[90vw] bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-[11px]" style="width: 300px;">
+      <button id="btnLeftCollapse" class="w-full px-3.5 py-2.5 flex items-center justify-between border-b border-slate-700/70 hover:bg-slate-800/60 transition">
+        <span class="font-semibold text-white tracking-tight">Kontrol &amp; İnceleme Paneli</span>
+        <span id="leftChevron" class="text-slate-400 text-[10px]">▼</span>
+      </button>
+
+      <div id="leftPanelBody" class="p-3.5 space-y-3 max-h-[calc(100vh-110px)] overflow-y-auto">
+        <!-- 1. Tasarım Modu Seçici -->
+        <div class="space-y-1.5">
+          <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Tasarım Modu</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnModeRev3" class="px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-sky-600/30 border-sky-400/70 text-sky-100">
+              Rev. 3 (Mevcut Kod)
+            </button>
+            <button id="btnModePath1" class="px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-slate-800/80 border-slate-700/70 text-slate-300 hover:bg-slate-700/70">
+              1. Yol Önizleme
+            </button>
+          </div>
+          <p id="modeHint" class="text-[10px] text-amber-300/90 leading-snug">
+            Mevcut kodda 2 minik temas (0.5 mm / 0.3 mm) kırmızı kutularla vurgulanır.
+          </p>
+        </div>
+
+        <!-- 1b. Servo Braketi Seçici (Minimal İskelet vs Eski Kalın) -->
+        <div class="space-y-1.5 border-t border-slate-700/70 pt-2.5">
+          <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Servo Braketi</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnBracketMinimal" class="px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-emerald-600/30 border-emerald-400/70 text-emerald-100">
+              Yeni İskelet
+            </button>
+            <button id="btnBracketOld" class="px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-slate-800/80 border-slate-700/70 text-slate-300 hover:bg-slate-700/70">
+              Eski Kalın
+            </button>
+          </div>
+          <label class="flex items-center gap-2 cursor-pointer text-sky-300 font-medium pt-0.5">
+            <input id="chkOldGhost" type="checkbox" class="accent-sky-400 rounded" />
+            <span>Eski Braket Hayaleti (Kıyasla)</span>
+          </label>
+        </div>
+
+        <!-- 2. Servo Açısı -->
+        <div class="space-y-1.5 border-t border-slate-700/70 pt-2.5">
+          <div class="flex justify-between items-center">
+            <label for="servoSlider" class="text-slate-200 font-medium">Servo Açısı</label>
+            <span id="angleVal" class="font-mono text-sky-400 font-semibold">0.0°</span>
+          </div>
+          <input id="servoSlider" type="range" min="0" max="25" step="0.5" value="0" class="w-full accent-sky-500 cursor-pointer" />
+          <div class="grid grid-cols-3 gap-1.5 pt-0.5">
+            <button id="btnServo0" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-[10px] transition">Yazım (0°)</button>
+            <button id="btnServo25" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-[10px] transition">Kalkık (25°)</button>
+            <button id="btnAnim" class="px-2 py-1 rounded-lg bg-indigo-900/60 hover:bg-indigo-800/70 border border-indigo-500/50 text-indigo-200 text-[10px] transition">Animasyon</button>
+          </div>
+        </div>
+
+        <!-- 3. İnceleme Araçları -->
+        <div class="space-y-2 border-t border-slate-700/70 pt-2.5">
+          <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">İnceleme Araçları</p>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-slate-300">Ana Kutu Opaklığı</span>
+              <span id="boxOpVal" class="font-mono text-slate-300">0.42</span>
+            </div>
+            <input id="boxOpacitySlider" type="range" min="0.10" max="1.00" step="0.02" value="0.42" class="w-full accent-sky-400 cursor-pointer" />
+          </div>
+          <label class="flex items-center gap-2 cursor-pointer text-rose-300 font-medium">
+            <input id="chkHighlightContacts" type="checkbox" checked class="accent-rose-500 rounded" />
+            <span>Temas Noktalarını Vurgula</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-amber-300 font-medium">
+            <input id="chkInspectInside" type="checkbox" class="accent-amber-500 rounded" />
+            <span>Kutu / Somun İçi İncele</span>
+          </label>
+          <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+            <button id="btnTensionSpring" class="px-2 py-1 rounded-lg border text-[10px] font-semibold transition bg-amber-500/25 border-amber-400/70 text-amber-200">Helezon Yay</button>
+            <button id="btnTensionRubber" class="px-2 py-1 rounded-lg border text-[10px] font-semibold transition bg-slate-800 border-slate-700/70 text-slate-300 hover:bg-slate-700">Lastik Bant</button>
+          </div>
+        </div>
+
+        <!-- 4. Görünürlük -->
+        <div class="space-y-1.5 border-t border-slate-700/70 pt-2.5">
+          <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Görünürlük</p>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-300">Ön Kapak</span>
+            <select id="selLidMode" class="bg-slate-800 border border-slate-600/80 rounded-lg px-2 py-1 text-[10px] text-slate-100 outline-none">
+              <option value="hidden" selected>Gizli</option>
+              <option value="open">Açık (Z=110)</option>
+              <option value="closed">Kapalı (Z=84)</option>
+            </select>
+          </div>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="chkMotors" type="checkbox" checked class="accent-sky-500 rounded" /><span>NEMA17 Motorlar</span></label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="chkElec" type="checkbox" checked class="accent-sky-500 rounded" /><span>Elektronikler &amp; Raf</span></label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="chkSpools" type="checkbox" checked class="accent-sky-500 rounded" /><span>Makaralar (Ø21 mm)</span></label>
+          <label class="flex items-center gap-2 cursor-pointer"><input id="chkCaps" type="checkbox" checked class="accent-sky-500 rounded" /><span>Taşıma L-Çapaları (72×72)</span></label>
+        </div>
+
+        <!-- 5. Kamera Açıları -->
+        <div class="space-y-1.5 border-t border-slate-700/70 pt-2.5">
+          <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Kamera Açıları</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="btnCamIso" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 transition">İzometrik</button>
+            <button id="btnCamTop" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 transition">Üstten</button>
+            <button id="btnCamFront" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 transition">Önden</button>
+            <button id="btnCamGuide" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/60 transition">Kılavuz &amp; Motor</button>
+            <button id="btnCamServo" class="px-2 py-1.5 rounded-xl bg-sky-900/60 hover:bg-sky-800/70 border border-sky-500/40 text-sky-200 transition">Servo &amp; Kalem</button>
+            <button id="btnCamContact" class="px-2 py-1.5 rounded-xl bg-rose-900/50 hover:bg-rose-800/70 border border-rose-500/40 text-rose-200 transition">Temas Yakın</button>
+          </div>
+          <button id="btnCamBracket" class="w-full px-2 py-1.5 rounded-xl bg-emerald-900/60 hover:bg-emerald-800/70 border border-emerald-500/50 text-emerald-200 font-semibold transition">Braket Yakın (Arka İskelet)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hover / Tıklama Tooltip Etiketi -->
+    <div id="partTooltip" class="fixed z-30 pointer-events-none hidden bg-slate-950/92 backdrop-blur-md border border-sky-500/60 rounded-xl px-2.5 py-1.5 shadow-2xl text-[11px]">
+      <div id="tooltipName" class="font-semibold text-sky-300 font-mono">Parça</div>
+      <div id="tooltipDim" class="text-slate-300 text-[10px]">Ölçü</div>
+    </div>
+
+    <!-- Sağ Alt Canlı Telemetri Kartı -->
+    <div class="fixed bottom-3 right-3 z-20 w-72 max-w-[92vw] bg-slate-900/88 backdrop-blur-md border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-[11px]">
+      <button id="btnTelCollapse" class="w-full px-3 py-2 flex items-center justify-between hover:bg-slate-800/60 transition">
+        <span class="font-semibold text-emerald-300">Canlı Telemetri &amp; Ölçü</span>
+        <span id="telChevron" class="text-slate-400 text-[10px]">▼</span>
+      </button>
+      <div id="telBody" class="px-3 pb-2.5 pt-1 border-t border-slate-700/60 space-y-1 font-mono text-[10px]">
+        <div class="flex justify-between"><span class="text-slate-400 font-sans">Kalem Kalkma</span><span id="telLift" class="text-emerald-300 font-semibold">0.00 mm</span></div>
+        <div class="flex justify-between"><span class="text-slate-400 font-sans">Kol Ucu ↔ Kulak</span><span id="telHornGap" class="text-emerald-300 font-semibold">+0.50 mm</span></div>
+        <div class="flex justify-between"><span class="text-slate-400 font-sans">Servo Gövde ↔ Kovan</span><span id="telServoGap" class="text-sky-300 font-semibold">1.95 mm</span></div>
+        <div class="flex justify-between"><span class="text-slate-400 font-sans">Yay / Lastik Boyu</span><span id="telTensionLen" class="text-amber-300 font-semibold">17.20 mm</span></div>
+        <div class="flex justify-between border-t border-slate-700/60 pt-1"><span class="text-slate-400 font-sans">Braket Hacmi</span><span id="telBracketVol" class="text-emerald-300 font-semibold">~2.37 cm³ (-68%)</span></div>
+        <div class="flex justify-between"><span class="text-slate-400 font-sans">Tahmini PLA (100%)</span><span id="telBracketMass" class="text-emerald-300 font-semibold">~2.9 g (Eski 9.3 g)</span></div>
+        <div class="flex justify-between border-t border-slate-700/60 pt-1"><span class="text-slate-400 font-sans">Kutu (W×H×D)</span><span class="text-slate-200">150 × 125 × 84 mm</span></div>
+        <div class="flex justify-between"><span class="text-slate-400 font-sans">Makara</span><span class="text-slate-200">Ø21.0 mm · 48.50 adım/mm</span></div>
+      </div>
+    </div>
+
+    <!-- Sol Alt Seçili Parça Durum Çubuğu + Mini Braket Lejantı -->
+    <div class="fixed bottom-3 left-3 z-20 hidden sm:flex flex-wrap items-center gap-2 max-w-[calc(100vw-320px)]">
+      <div id="selectedBar" class="flex items-center gap-2 bg-slate-900/85 backdrop-blur border border-slate-700/70 rounded-xl px-3 py-1.5 text-[10px] text-slate-300 shadow-lg">
+        <span class="text-sky-400 font-semibold">Seçim:</span>
+        <span id="selectedText" class="font-mono text-slate-100">Bir parçanın üzerine gelin veya tıklayın</span>
+      </div>
+      <div id="bracketLegendChip" class="flex items-center gap-1.5 bg-emerald-950/75 backdrop-blur border border-emerald-500/40 rounded-xl px-2.5 py-1.5 text-[10px] text-emerald-200 font-mono shadow-lg">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        <span id="legendText">Yeni İskelet: 2.37 cm³ (≈2.9 g) · Eski: 7.48 cm³ (≈9.3 g)</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Z-UP KOORDİNAT SİSTEMİ, SAHNE, KAMERA & RENDERER
+    // =========================================================================
+    THREE.Object3D.DefaultUp.set(0, 0, 1);
+
+    const container = document.getElementById('canvasContainer');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090e1a);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 1600);
+    camera.up.set(0, 0, 1);
+    // Başlangıç açısı: yeni iskelet braketin doğrudan arka-üstten net görünümü
+    camera.position.set(34, 162, 74);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(74, 106, 25);
+    controls.update();
+
+    // Yumuşak üç noktalı aydınlatma
+    scene.add(new THREE.AmbientLight(0xffffff, 0.58));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.88);
+    keyLight.position.set(170, -130, 240);
+    scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.48);
+    fillLight.position.set(-160, 140, 120);
+    scene.add(fillLight);
+    const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.30);
+    rimLight.position.set(75, 220, -90);
+    scene.add(rimLight);
+
+    // Z=0 CAD ızgarası: 200x180 mm, 10 mm adımlı, merkez (75, 62.5, 0)
+    function createCADGrid(w, h, step, cx, cy) {
+      const pts = [];
+      const x0 = cx - w / 2, x1 = cx + w / 2;
+      const y0 = cy - h / 2, y1 = cy + h / 2;
+      for (let x = x0; x <= x1 + 0.001; x += step) {
+        pts.push(x, y0, 0, x, y1, 0);
+      }
+      for (let y = y0; y <= y1 + 0.001; y += step) {
+        pts.push(x0, y, 0, x1, y, 0);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const mat = new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.9 });
+      return new THREE.LineSegments(geo, mat);
+    }
+    scene.add(createCADGrid(200, 180, 10, 75, 62.5));
+
+    // Küçük RGB X/Y/Z eksen göstergesi
+    const axes = new THREE.AxesHelper(24);
+    axes.position.set(0, 0, 0.15);
+    scene.add(axes);
+
+    // =========================================================================
+    // 2. SABİTLER, GRUPLAR, MATERYALLER & RAYCAST ETİKETLEME
+    // =========================================================================
+    const W = 150.0, H = 125.0, D = 84.0;
+    const WALL = 3.0, FLOOR = 3.0;
+    const PEN_X = 75.0, PEN_Y = 83.5;
+    const SPRING_X = 94.0, SPRING_Z0 = 9.5;
+    const HORN_LEN = 15.0;
+    const SERVO_BRAKET_VIDALAR = [
+      [58.25, 104.5], [91.75, 104.5],
+      [58.25, 117.8], [91.75, 117.8]
+    ];
+    const KAPAK_MIKNATISLAR = [
+      [1.5, 20], [1.5, 84], [148.5, 20], [148.5, 84],
+      [20, 1.5], [75, 1.5], [130, 1.5],
+      [46, 123.5], [75, 123.5], [104, 123.5]
+    ];
+
+    const rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+
+    const boxGroup = new THREE.Group();
+    const guideGroup = new THREE.Group();
+    const motorMountGroup = new THREE.Group();
+    const spoolsGroup = new THREE.Group();
+    const motorsGroup = new THREE.Group();
+    const penGroup = new THREE.Group();
+    const penLiftGroup = new THREE.Group();
+    const springHolderGroup = new THREE.Group();
+    const tensionGroup = new THREE.Group();
+    const servoAssemblyGroup = new THREE.Group();
+    const elecGroup = new THREE.Group();
+    const ballsGroup = new THREE.Group();
+    const lidGroup = new THREE.Group();
+    const capsGroup = new THREE.Group();
+    const conflictGroup = new THREE.Group();
+
+    penGroup.add(penLiftGroup);
+    rootGroup.add(
+      boxGroup, guideGroup, motorMountGroup,
+      spoolsGroup, motorsGroup, penGroup,
+      springHolderGroup, tensionGroup, servoAssemblyGroup,
+      elecGroup, ballsGroup, lidGroup, capsGroup, conflictGroup
+    );
+    lidGroup.visible = false;
+
+    const pickable = [];
+    const inspectHiddenMeshes = [];
+
+    function tag(mesh, name, dims) {
+      mesh.userData.partName = name;
+      mesh.userData.partDims = dims;
+      pickable.push(mesh);
+      return mesh;
+    }
+
+    function markInspectHide(mesh) {
+      inspectHiddenMeshes.push(mesh);
+      return mesh;
+    }
+
+    function pruneGroupRefs(group) {
+      const removed = new Set();
+      group.traverse(obj => removed.add(obj));
+      for (let i = pickable.length - 1; i >= 0; i--) {
+        if (removed.has(pickable[i])) pickable.splice(i, 1);
+      }
+      for (let i = inspectHiddenMeshes.length - 1; i >= 0; i--) {
+        if (removed.has(inspectHiddenMeshes[i])) inspectHiddenMeshes.splice(i, 1);
+      }
+    }
+
+    // Materyaller
+    const boxMat = new THREE.MeshStandardMaterial({
+      color: 0x4c78a8, transparent: true, opacity: 0.42, roughness: 0.62, metalness: 0.08, depthWrite: false
+    });
+    const edgeMatLight = new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.34 });
+    const edgeMatDark = new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.55 });
+    const integratedMat = new THREE.MeshStandardMaterial({ color: 0x3f6b99, roughness: 0.52, metalness: 0.12 });
+    const holeMat = new THREE.MeshStandardMaterial({ color: 0x050811, side: THREE.DoubleSide, roughness: 0.9 });
+    const magnetRedMat = new THREE.MeshStandardMaterial({ color: 0xff2222, roughness: 0.3, metalness: 0.3 });
+    const magnetOrangeMat = new THREE.MeshStandardMaterial({ color: 0xff8c1a, roughness: 0.3, metalness: 0.3 });
+    const spoolMat = new THREE.MeshStandardMaterial({ color: 0x54a24b, roughness: 0.42, metalness: 0.12 });
+    const penMat = new THREE.MeshStandardMaterial({ color: 0xe45756, roughness: 0.38, metalness: 0.08 });
+    const markerMat = new THREE.MeshStandardMaterial({ color: 0x334155, transparent: true, opacity: 0.52, roughness: 0.45, depthWrite: false });
+    const springHolderMat = new THREE.MeshStandardMaterial({ color: 0xf28e2b, roughness: 0.45 });
+    const springMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.82, roughness: 0.24 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.78, metalness: 0.02 });
+    const bracketMat = new THREE.MeshStandardMaterial({ color: 0xe45756, roughness: 0.40, metalness: 0.08 });
+    const ghostWireMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 });
+    const ghostFillMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.07, depthWrite: false });
+    const servoBodyMat = new THREE.MeshPhysicalMaterial({ color: 0x0066cc, transparent: true, opacity: 0.82, roughness: 0.25, metalness: 0.08 });
+    const servoHornMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42 });
+    const screwMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+    const nutMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.25 });
+    const ballSocketMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.5 });
+    const ballSteelMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.92, roughness: 0.18 });
+    const battMat = new THREE.MeshStandardMaterial({ color: 0x2ca02c, roughness: 0.5 });
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x72b7b2, transparent: true, opacity: 0.78, roughness: 0.48 });
+    const d1Mat = new THREE.MeshStandardMaterial({ color: 0x1f77b4, roughness: 0.42 });
+    const bmsMat = new THREE.MeshStandardMaterial({ color: 0xbcbd22, roughness: 0.48 });
+    const lmMat = new THREE.MeshStandardMaterial({ color: 0x8c564b, roughness: 0.48 });
+    const railPlateMat = new THREE.MeshStandardMaterial({ color: 0x8da0cb, roughness: 0.5 });
+    const ipMat = new THREE.MeshStandardMaterial({ color: 0x9467bd, roughness: 0.45 });
+    const swMat = new THREE.MeshStandardMaterial({ color: 0xd62728, roughness: 0.4 });
+    const motorMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.45, metalness: 0.65 });
+    const shaftMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+    const lidMat = new THREE.MeshStandardMaterial({ color: 0x9ecae1, transparent: true, opacity: 0.28, roughness: 0.35, depthWrite: false });
+    const oledMat = new THREE.MeshStandardMaterial({ color: 0x17becf, roughness: 0.3 });
+    const capSolMat = new THREE.MeshStandardMaterial({ color: 0x2b8cbe, roughness: 0.45, transparent: true, opacity: 0.88 });
+    const capSagMat = new THREE.MeshStandardMaterial({ color: 0xe34a33, roughness: 0.45, transparent: true, opacity: 0.88 });
+    const conflictMat = new THREE.MeshBasicMaterial({ color: 0xff2244, transparent: true, opacity: 0.55, depthWrite: false });
+    const conflictWireMat = new THREE.LineBasicMaterial({ color: 0xff5577 });
+
+    // Yardımcı Geometri Fonksiyonları
+    function fixFlippedWinding(geo) {
+      if (geo.index) {
+        const idx = geo.index.array;
+        for (let i = 0; i < idx.length; i += 3) {
+          const tmp = idx[i + 1];
+          idx[i + 1] = idx[i + 2];
+          idx[i + 2] = tmp;
+        }
+        geo.index.needsUpdate = true;
+      } else {
+        const pos = geo.attributes.position.array;
+        for (let i = 0; i < pos.length; i += 9) {
+          for (let k = 0; k < 3; k++) {
+            const tmp = pos[i + 3 + k];
+            pos[i + 3 + k] = pos[i + 6 + k];
+            pos[i + 6 + k] = tmp;
+          }
+        }
+        geo.attributes.position.needsUpdate = true;
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function addEdges(mesh, mat = edgeMatLight) {
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 25), mat);
+      e.position.copy(mesh.position);
+      e.rotation.copy(mesh.rotation);
+      mesh.parent.add(e);
+      return e;
+    }
+
+    function addBox(parent, cx, cy, cz, sx, sy, sz, mat, name, dims, eMat = edgeMatLight) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(cx, cy, cz);
+      parent.add(m);
+      if (eMat) addEdges(m, eMat);
+      if (name) tag(m, name, dims);
+      return m;
+    }
+
+    function addBoxB(parent, x0, x1, y0, y1, z0, z1, mat, name, dims, eMat = edgeMatLight) {
+      return addBox(parent, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, mat, name, dims, eMat);
+    }
+
+    function addGhostBoxB(parent, x0, x1, y0, y1, z0, z1) {
+      const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+      const fill = new THREE.Mesh(geo, ghostFillMat);
+      fill.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      parent.add(fill);
+      const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo), ghostWireMat);
+      wire.position.copy(fill.position);
+      parent.add(wire);
+    }
+
+    function addCylZ(parent, cx, cy, z0, z1, r, mat, seg = 28, name = null, dims = '') {
+      const h = Math.abs(z1 - z0);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
+      m.rotation.x = Math.PI / 2;
+      m.position.set(cx, cy, (z0 + z1) / 2);
+      parent.add(m);
+      if (name) tag(m, name, dims);
+      return m;
+    }
+
+    function addCylX(parent, x0, x1, cy, cz, r, mat, seg = 28, name = null, dims = '') {
+      const h = Math.abs(x1 - x0);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
+      m.rotation.z = Math.PI / 2;
+      m.position.set((x0 + x1) / 2, cy, cz);
+      parent.add(m);
+      if (name) tag(m, name, dims);
+      return m;
+    }
+
+    function addCylY(parent, cx, y0, y1, cz, r, mat, seg = 28, name = null, dims = '') {
+      const h = Math.abs(y1 - y0);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat);
+      m.position.set(cx, (y0 + y1) / 2, cz);
+      parent.add(m);
+      if (name) tag(m, name, dims);
+      return m;
+    }
+
+    // XZ düzleminde verilen 2 uç nokta arasında kalınlıklı (w) diyagonal kafes çubuğu
+    function addStrutXZ(parent, x1, z1, x2, z2, width, y0, y1, mat, name, dims) {
+      const dx = x2 - x1, dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      const nx = (-dz / len) * (width / 2);
+      const nz = (dx / len) * (width / 2);
+      const s = new THREE.Shape();
+      s.moveTo(x1 + nx, z1 + nz);
+      s.lineTo(x2 + nx, z2 + nz);
+      s.lineTo(x2 - nx, z2 - nz);
+      s.lineTo(x1 - nx, z1 - nz);
+      s.closePath();
+      const geo = new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false });
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const u = pos.getX(i), v = pos.getY(i), d = pos.getZ(i);
+        pos.setXYZ(i, u, y0 + d, v);
+      }
+      fixFlippedWinding(geo);
+      const m = new THREE.Mesh(geo, mat);
+      parent.add(m);
+      addEdges(m, edgeMatDark);
+      if (name) tag(m, name, dims);
+      return m;
+    }
+
+    function roundedRectShape(x0, y0, x1, y1, r) {
+      const s = new THREE.Shape();
+      s.moveTo(x0 + r, y0);
+      s.lineTo(x1 - r, y0);
+      s.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0, false);
+      s.lineTo(x1, y1 - r);
+      s.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2, false);
+      s.lineTo(x0 + r, y1);
+      s.absarc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI, false);
+      s.lineTo(x0, y0 + r);
+      s.absarc(x0 + r, y0 + r, r, Math.PI, Math.PI * 1.5, false);
+      return s;
+    }
+
+    function rectPathHole(x0, y0, x1, y1) {
+      const p = new THREE.Path();
+      p.moveTo(x0, y0);
+      p.lineTo(x0, y1);
+      p.lineTo(x1, y1);
+      p.lineTo(x1, y0);
+      p.closePath();
+      return p;
+    }
+
+    function circlePathHole(cx, cy, r) {
+      const p = new THREE.Path();
+      p.absarc(cx, cy, r, 0, Math.PI * 2, true);
+      return p;
+    }
+
+    function addTriXZ(parent, ptsXZ, y0, y1, mat, name = null, dims = '') {
+      const [p0, p1, p2] = ptsXZ;
+      const v = [];
+      const a0 = [p0[0], y0, p0[1]], a1 = [p1[0], y0, p1[1]], a2 = [p2[0], y0, p2[1]];
+      const b0 = [p0[0], y1, p0[1]], b1 = [p1[0], y1, p1[1]], b2 = [p2[0], y1, p2[1]];
+      const quad = (q0, q1, q2, q3) => v.push(...q0, ...q1, ...q2, ...q0, ...q2, ...q3);
+      v.push(...a0, ...a1, ...a2, ...b0, ...b2, ...b1);
+      quad(a0, b0, b1, a1); quad(a1, b1, b2, a2); quad(a2, b2, b0, a0);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat);
+      parent.add(m);
+      addEdges(m, edgeMatDark);
+      if (name) tag(m, name, dims);
+      return m;
+    }
+
+    function addTriYZ(parent, ptsYZ, x0, x1, mat, name = null, dims = '') {
+      const [p0, p1, p2] = ptsYZ;
+      const v = [];
+      const a0 = [x0, p0[0], p0[1]], a1 = [x0, p1[0], p1[1]], a2 = [x0, p2[0], p2[1]];
+      const b0 = [x1, p0[0], p0[1]], b1 = [x1, p1[0], p1[1]], b2 = [x1, p2[0], p2[1]];
+      const quad = (q0, q1, q2, q3) => v.push(...q0, ...q1, ...q2, ...q0, ...q2, ...q3);
+      v.push(...a0, ...a2, ...a1, ...b0, ...b1, ...b2);
+      quad(a0, a1, b1, b0); quad(a1, a2, b2, b1); quad(a2, a0, b0, b2);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat);
+      parent.add(m);
+      addEdges(m, edgeMatDark);
+      if (name) tag(m, name, dims);
+      return m;
+    }
+
+    // =========================================================================
+    // 3. ANA KUTU (Gerçek Shape.holes & ExtrudeGeometry duvar pencereleri)
+    // =========================================================================
+    const floorShape = roundedRectShape(0, 0, W, H, 4.0);
+    floorShape.holes.push(
+      circlePathHole(21.5, 14.5, 9.2),
+      circlePathHole(128.5, 14.5, 9.2),
+      circlePathHole(75.0, 111.0, 9.2),
+      circlePathHole(75.0, 83.5, 12.0),
+      ...SERVO_BRAKET_VIDALAR.map(([vx, vy]) => circlePathHole(vx, vy, 1.275))
+    );
+    const floorMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(floorShape, { depth: FLOOR, bevelEnabled: false, curveSegments: 32 }), boxMat);
+    boxGroup.add(floorMesh);
+    addEdges(floorMesh, edgeMatLight);
+    tag(floorMesh, 'Ana_Kutu (Taban)', '150×125×3 mm · Ø24 kalem, 3×Ø18.4 bilye, 4×Ø2.55 M3 pilot');
+
+    for (const [px, py] of [[16, 37], [16, 63], [134, 37], [134, 63]]) {
+      addCylZ(boxGroup, px, py, 0.6, 3.02, 10.2, holeMat, 28, 'M10_Pul_Cebi', 'Ø20.4×2.4 mm oyuk');
+    }
+    for (const [hx, hy] of [[32.5, 95], [117.5, 95]]) {
+      addBoxB(boxGroup, hx - 2.5, hx + 2.5, hy - 2.25, hy + 2.25, 1.0, 3.02, holeMat, 'Hall_Sensor_Cebi', '5×4.5×2 mm', null);
+    }
+
+    addBoxB(boxGroup, 0, 150, 0, 3, 3, 84, boxMat, 'Ana_Kutu (Ön Duvar)', '150×3×81 mm');
+
+    function buildSideWall(xStart, holes) {
+      const s = new THREE.Shape();
+      s.moveTo(0, 3); s.lineTo(125, 3); s.lineTo(125, 84); s.lineTo(0, 84); s.closePath();
+      for (const h of holes) s.holes.push(h);
+      const geo = new THREE.ExtrudeGeometry(s, { depth: 3.0, bevelEnabled: false });
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const u = pos.getX(i), v = pos.getY(i), d = pos.getZ(i);
+        pos.setXYZ(i, xStart + d, u, v);
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, boxMat);
+      boxGroup.add(mesh);
+      addEdges(mesh, edgeMatLight);
+      return mesh;
+    }
+
+    const leftWall = buildSideWall(0, [
+      rectPathHole(92, 5, 125, 26),
+      rectPathHole(23.5, 10, 34.5, 16),
+      rectPathHole(47, 13, 66, 26),
+    ]);
+    tag(leftWall, 'Ana_Kutu (Sol Duvar)', '3×125×81 mm · Misina, Type-C & Anahtar deliği');
+    addTriYZ(boxGroup, [[92, 22], [92, 26], [96, 26]], 0, 3, boxMat, 'Pencere_Pah_Sol', '4×4 mm 45°');
+
+    const rightWall = buildSideWall(147, [
+      rectPathHole(92, 5, 125, 26),
+      rectPathHole(25, 31, 41, 43),
+    ]);
+    tag(rightWall, 'Ana_Kutu (Sağ Duvar)', '3×125×81 mm · Misina & USB deliği');
+    addTriYZ(boxGroup, [[92, 22], [92, 26], [96, 26]], 147, 150, boxMat, 'Pencere_Pah_Sag', '4×4 mm 45°');
+
+    const backShape = new THREE.Shape();
+    backShape.moveTo(0, 3); backShape.lineTo(150, 3); backShape.lineTo(150, 84); backShape.lineTo(0, 84); backShape.closePath();
+    backShape.holes.push(rectPathHole(0, 5, 39, 26));
+    backShape.holes.push(rectPathHole(111, 5, 150, 26));
+    const backGeo = new THREE.ExtrudeGeometry(backShape, { depth: 3.0, bevelEnabled: false });
+    const bPos = backGeo.attributes.position;
+    for (let i = 0; i < bPos.count; i++) {
+      const u = bPos.getX(i), v = bPos.getY(i), d = bPos.getZ(i);
+      bPos.setXYZ(i, u, 122 + d, v);
+    }
+    fixFlippedWinding(backGeo);
+    const backWall = new THREE.Mesh(backGeo, boxMat);
+    boxGroup.add(backWall);
+    addEdges(backWall, edgeMatLight);
+    tag(backWall, 'Ana_Kutu (Arka Duvar)', '150×3×81 mm · Çift misina penceresi');
+    addTriXZ(boxGroup, [[35, 26], [39, 26], [39, 22]], 122, 125, boxMat, 'Arka_Pah_Sol', '4×4 mm 45°');
+    addTriXZ(boxGroup, [[111, 22], [111, 26], [115, 26]], 122, 125, boxMat, 'Arka_Pah_Sag', '4×4 mm 45°');
+
+    for (const [mx, my] of KAPAK_MIKNATISLAR) {
+      addCylZ(boxGroup, mx, my, 82.0, 84.2, 1.0, magnetRedMat, 16, 'Kapak_Miknatisi', 'Ø2×2.2 mm Neodyum');
+    }
+
+    for (const ry of [6.0, 72.0]) {
+      addBoxB(boxGroup, 3, 6, ry - 1.5, ry + 1.5, 3, 78, integratedMat, 'U_Kanal_Rayi', '7×3×75 mm', edgeMatDark);
+      addBoxB(boxGroup, 9.3, 10, ry - 1.5, ry + 1.5, 3, 78, integratedMat, 'U_Kanal_Rayi', '7×3×75 mm', edgeMatDark);
+    }
+
+    const trayShape = new THREE.Shape();
+    trayShape.moveTo(34, 2); trayShape.lineTo(116, 2); trayShape.lineTo(116, 64); trayShape.lineTo(34, 64); trayShape.closePath();
+    trayShape.holes.push(rectPathHole(36, 3, 114, 63));
+    const trayMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(trayShape, { depth: 5.0, bevelEnabled: false }), integratedMat);
+    trayMesh.position.z = 3.0;
+    boxGroup.add(trayMesh);
+    addEdges(trayMesh, edgeMatDark);
+    tag(trayMesh, 'Pil_Yatagi_Citasi', 'Dış 82×62 · İç 78×60 · Z=[3,8]');
+
+    for (const [dx, dy] of [[29, 28], [121, 28], [29, 54], [121, 54]]) {
+      addCylZ(boxGroup, dx, dy, 3.0, 28.0, 3.2, integratedMat, 22, 'Kart_Rafi_Diregi', 'Ø6.4×25 mm + M3 pilot');
+      addCylZ(boxGroup, dx, dy, 27.6, 28.05, 1.3, holeMat, 14);
+    }
+
+    // =========================================================================
+    // 4. BÜTÜNLEŞİK KALEM KILAVUZU (#3f6b99)
+    // =========================================================================
+    const guideProfile = [
+      new THREE.Vector2(13.2, 3.0),
+      new THREE.Vector2(17.8, 3.0),
+      new THREE.Vector2(15.8, 5.5),
+      new THREE.Vector2(15.8, 16.2),
+      new THREE.Vector2(15.2, 17.0),
+      new THREE.Vector2(14.0, 17.0),
+      new THREE.Vector2(13.2, 16.2),
+      new THREE.Vector2(13.2, 3.0),
+    ];
+    const guideGeo = new THREE.LatheGeometry(guideProfile, 48);
+    guideGeo.rotateX(Math.PI / 2);
+    const guideMesh = new THREE.Mesh(guideGeo, integratedMat);
+    guideMesh.position.set(PEN_X, PEN_Y, 0);
+    guideGroup.add(guideMesh);
+    tag(guideMesh, 'Butunlesik_Kalem_Kilavuzu', 'Ø26.4 iç / Ø31.6 dış · Z=[3,17] mm, 45° pahlı');
+
+    addTriXZ(guideGroup, [[54.0, 3.0], [59.8, 3.0], [59.8, 8.8]], PEN_Y - 1.5, PEN_Y + 1.5, integratedMat, 'Kilavuz_Payanda_Sol', '5.8×5.8×3 mm 45°');
+    let frontGussetMesh = null;
+    function rebuildGuideFrontGusset(yStart) {
+      if (frontGussetMesh) {
+        guideGroup.remove(frontGussetMesh);
+        frontGussetMesh.geometry.dispose();
+      }
+      frontGussetMesh = addTriYZ(guideGroup, [[yStart, 3.0], [68.3, 3.0], [68.3, 7.8]], PEN_X - 1.5, PEN_X + 1.5, integratedMat, 'Kilavuz_Payanda_On', `Y=[${yStart},68.3] · 3 mm`);
+    }
+    rebuildGuideFrontGusset(63.5);
+
+    // =========================================================================
+    // 5. BÜTÜNLEŞİK STEP MOTOR KULELERİ & ÜSTTEN GEÇMELİ YUVALAR (#3f6b99)
+    // =========================================================================
+    for (const side of [-1, 1]) {
+      const mx = side === -1 ? 30.0 : 120.0;
+      const my = 95.0;
+      const xWall = side === -1 ? 3.0 : 147.0;
+      const xInnerOut = side === -1 ? 52.5 : 97.5;
+      const xInnerIn = side === -1 ? 49.0 : 101.0;
+      const xPilEdge = side === -1 ? 39.0 : 111.0;
+      const px0 = Math.min(xWall, xInnerOut), px1 = Math.max(xWall, xInnerOut);
+      const labelSide = side === -1 ? 'Sol' : 'Sag';
+
+      addBoxB(motorMountGroup, px0, px1, 74, 77, 3, 26, integratedMat, `Motor_Kule_${labelSide}`, 'Ön duvar Z=[3,26]', edgeMatDark);
+      addBoxB(motorMountGroup, Math.min(xInnerIn, xInnerOut), Math.max(xInnerIn, xInnerOut), 74, 122, 3, 26, integratedMat, `Motor_Kule_${labelSide}`, 'İç duvar 3.5 mm', edgeMatDark);
+      addBoxB(motorMountGroup, Math.min(xPilEdge, xInnerOut), Math.max(xPilEdge, xInnerOut), 118.5, 122, 3, 26, integratedMat, `Motor_Kule_${labelSide}`, 'Arka pilaster', edgeMatDark);
+
+      for (const gx of (side === -1 ? [21, 37] : [111, 127])) {
+        addTriYZ(motorMountGroup, [[69, 3], [74, 3], [74, 8]], gx - 1.8, gx + 1.8, integratedMat, `Kule_Bayrak_${labelSide}`, '5×5×3.6 mm 45°');
+      }
+      const cx0 = xInnerIn, cx1 = xInnerIn + side * 7.0;
+      addTriXZ(motorMountGroup, [[cx0, 26], [cx1, 26], [cx0, 19]], 77, 80.5, integratedMat, `Plaka_Konsol_${labelSide}`, '7×7×3.5 mm');
+      addTriXZ(motorMountGroup, [[cx0, 26], [cx1, 26], [cx0, 19]], 115, 118.5, integratedMat, `Plaka_Konsol_${labelSide}`, '7×7×3.5 mm');
+
+      const pShape = new THREE.Shape();
+      pShape.moveTo(px0, 74); pShape.lineTo(px1, 74); pShape.lineTo(px1, 122); pShape.lineTo(px0, 122); pShape.closePath();
+      pShape.holes.push(circlePathHole(mx, my, 11.5));
+      const plateMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(pShape, { depth: 4.0, bevelEnabled: false, curveSegments: 32 }), integratedMat);
+      plateMesh.position.z = 26.0;
+      motorMountGroup.add(plateMesh);
+      addEdges(plateMesh, edgeMatDark);
+      tag(plateMesh, `Motor_Tabla_${labelSide}`, '49.5×48×4 mm · Ø23 merkezleme deliği');
+
+      const xPktOut = side === -1 ? 8.65 : 141.35;
+      const xPktIn = side === -1 ? 51.35 : 98.65;
+      const xCradleInOut = side === -1 ? 53.8 : 96.2;
+
+      addBoxB(motorMountGroup, Math.min(xWall, xPktOut), Math.max(xWall, xPktOut), 74, 122, 30, 48, integratedMat, `NEMA17_Yuva_${labelSide}`, 'Dış yan dolgu Z=[30,48]', edgeMatDark);
+      addBoxB(motorMountGroup, px0, px1, 116.35, 122, 30, 48, integratedMat, `NEMA17_Yuva_${labelSide}`, 'Arka dolgu Z=[30,48]', edgeMatDark);
+      addBoxB(motorMountGroup, Math.min(xPktIn, xCradleInOut), Math.max(xPktIn, xCradleInOut), 74, 122, 30, 48, integratedMat, `NEMA17_Yuva_${labelSide}`, 'İç duvar 2.45 mm', edgeMatDark);
+      addTriXZ(motorMountGroup, [[xInnerOut, 28.5], [xCradleInOut, 30], [xInnerOut, 30]], 74, 122, integratedMat);
+
+      const tabRanges = side === -1 ? [[11, 21], [39, 53.8]] : [[96.2, 111], [129, 147]];
+      for (const [tx0, tx1] of tabRanges) {
+        addBoxB(motorMountGroup, tx0, tx1, 71.2, 74.0, 30, 48, integratedMat, `On_Kulak_${labelSide}`, '2.8 mm et · JST yarıklı', edgeMatDark);
+        addTriYZ(motorMountGroup, [[74, 27.2], [71.2, 30], [74, 30]], tx0, tx1, integratedMat);
+      }
+
+      for (const zx of (side === -1 ? [15.5, 44.5] : [105.5, 134.5])) {
+        addBoxB(motorMountGroup, zx - 2.25, zx + 2.25, 71.0, 74.2, 41.0, 44.2, holeMat, 'Kablo_Bagi_Tuneli', '4.5×3.2 mm', null);
+        addBoxB(motorMountGroup, zx - 3.5, zx + 3.5, 116.2, 119.5, 41.0, 44.2, holeMat, 'Kablo_Bagi_Tuneli', '7×3.2 mm', null);
+      }
+      addCylX(motorMountGroup, Math.min(xPktIn, xCradleInOut) - 0.1, Math.max(xPktIn, xCradleInOut) + 0.1, 82.0, 39.0, 1.3, holeMat, 16, 'M3_Sikistirma_Deligi', 'Ø2.6 mm pilot');
+    }
+
+    // =========================================================================
+    // 6. MİSİNA MAKARALARI (LatheGeometry, #54a24b)
+    // =========================================================================
+    const spoolProfile = [
+      new THREE.Vector2(2.62, 0.0),
+      new THREE.Vector2(16.0, 0.0),
+      new THREE.Vector2(16.0, 6.2),
+      new THREE.Vector2(10.5, 7.2),
+      new THREE.Vector2(10.5, 14.2),
+      new THREE.Vector2(14.5, 18.2),
+      new THREE.Vector2(14.5, 19.2),
+      new THREE.Vector2(2.62, 19.2),
+    ];
+    const spoolGeo = new THREE.LatheGeometry(spoolProfile, 44);
+    spoolGeo.rotateX(Math.PI / 2);
+    for (const [label, mx] of [['Makara_Sol', 30], ['Makara_Sag', 120]]) {
+      const sp = new THREE.Mesh(spoolGeo, spoolMat);
+      sp.position.set(mx, 95.0, 5.5);
+      spoolsGroup.add(sp);
+      tag(sp, label, 'Ø21 göbek · Ø32/Ø29 flanş · H=19.2 mm');
+    }
+
+    // =========================================================================
+    // 7. KALEM KOVANI (Dinamik Modlu Kulaklar + M3 Somun Cebi)
+    // =========================================================================
+    const kovanBaseShape = new THREE.Shape();
+    kovanBaseShape.absarc(PEN_X, PEN_Y, 12.8, 0, Math.PI * 2, false);
+    kovanBaseShape.holes.push(circlePathHole(PEN_X, PEN_Y, 10.2));
+    const kovanCyl = new THREE.Mesh(new THREE.ExtrudeGeometry(kovanBaseShape, { depth: 36.0, bevelEnabled: false, curveSegments: 44 }), penMat);
+    kovanCyl.position.z = 5.0;
+    penLiftGroup.add(kovanCyl);
+    tag(kovanCyl, 'Kalem_Kovani', 'Ø20.4 iç / Ø25.6 dış · H=36.0 mm');
+
+    markInspectHide(addCylZ(penLiftGroup, PEN_X, PEN_Y, -6.0, 98.0, 9.5, markerMat, 32, 'Tahta_Kalemi', 'Ø19×110 mm'));
+    markInspectHide(addCylZ(penLiftGroup, PEN_X, PEN_Y, -12.0, -6.0, 3.6, holeMat, 20, 'Kalem_Ucu', 'Keçe uç Z=-12 mm'));
+
+    let leftLugMesh = null, rightLugMesh = null;
+    function rebuildPenLugs(isPath1) {
+      if (leftLugMesh) { penLiftGroup.remove(leftLugMesh); leftLugMesh.geometry.dispose(); }
+      if (rightLugMesh) { penLiftGroup.remove(rightLugMesh); rightLugMesh.geometry.dispose(); }
+
+      const yMaxLeft = isPath1 ? 99.5 : 92.0;
+      const xMaxRight = isPath1 ? 95.5 : 96.5;
+
+      const ls = new THREE.Shape();
+      ls.moveTo(56.5, 81.5);
+      ls.lineTo(56.5, yMaxLeft);
+      ls.lineTo(65.6, yMaxLeft);
+      ls.lineTo(65.6, 81.5);
+      ls.closePath();
+      leftLugMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(ls, { depth: 4.0, bevelEnabled: false }), penMat);
+      leftLugMesh.position.z = 26.7;
+      penLiftGroup.add(leftLugMesh);
+      tag(leftLugMesh, 'Sol_Kaldirma_Kulagi', `X=[56.5,65.6] · Y=[81.5,${yMaxLeft}] · Z=[26.7,30.7]`);
+
+      const rs = new THREE.Shape();
+      rs.moveTo(86.2, 79.0);
+      rs.lineTo(92.0, 79.0);
+      rs.lineTo(92.0, 80.3);
+      rs.lineTo(94.8, 80.3);
+      rs.lineTo(94.8, 79.0);
+      rs.lineTo(xMaxRight, 79.0);
+      rs.lineTo(xMaxRight, 88.0);
+      rs.lineTo(94.8, 88.0);
+      rs.lineTo(94.8, 86.7);
+      rs.lineTo(92.0, 86.7);
+      rs.lineTo(92.0, 88.0);
+      rs.lineTo(86.2, 88.0);
+      rs.closePath();
+      rs.holes.push(circlePathHole(94.0, 83.5, 1.1));
+      rightLugMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(rs, { depth: 4.0, bevelEnabled: false }), penMat);
+      rightLugMesh.position.z = 26.7;
+      penLiftGroup.add(rightLugMesh);
+      tag(rightLugMesh, 'Sag_Yay_Kulagi', `X=[86.2,${xMaxRight}] · Y=[79,88] · Lastik çentikli`);
+    }
+    rebuildPenLugs(false);
+
+    addBoxB(penLiftGroup, 73.0, 77.0, 67.7, 71.7, 17.5, 30.5, penMat, 'Kovan_Kaburga', '4×4×13 mm');
+    addBoxB(penLiftGroup, 70.0, 72.15, 67.2, 73.3, 30.0, 41.0, penMat, 'Kalem_Sikistirma_Blogu', '10×6.1×11 mm + M3 somun cebi');
+    addBoxB(penLiftGroup, 77.85, 80.0, 67.2, 73.3, 30.0, 41.0, penMat, 'Kalem_Sikistirma_Blogu', '10×6.1×11 mm + M3 somun cebi');
+    addBoxB(penLiftGroup, 72.15, 77.85, 68.7, 71.3, 30.0, 32.1, penMat, 'M3_Somun_Cebi_Taban', '5.7×2.6 mm cep');
+    addBoxB(penLiftGroup, 72.15, 77.85, 67.2, 68.7, 30.0, 41.0, penMat, 'Kalem_Blogu_On', '1.5 mm et');
+    addBoxB(penLiftGroup, 72.15, 77.85, 71.3, 73.3, 30.0, 41.0, penMat, 'Kalem_Blogu_Arka', '2.0 mm et');
+
+    const nutMesh = markInspectHide(new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.15, 2.4, 6), nutMat));
+    nutMesh.rotation.x = Math.PI / 2;
+    nutMesh.position.set(75.0, 70.0, 35.0);
+    penLiftGroup.add(nutMesh);
+    tag(nutMesh, 'M3_Altigen_Somun', '5.5×2.4 mm');
+    markInspectHide(addCylY(penLiftGroup, 75.0, 64.4, 67.2, 35.0, 2.6, screwMat, 18, 'M3_Sikistirma_Vidasi', 'M3×10'));
+    markInspectHide(addCylY(penLiftGroup, 75.0, 67.2, 74.0, 35.0, 1.45, screwMat, 14, 'M3_Sikistirma_Vidasi', 'M3×10 şaft'));
+
+    // =========================================================================
+    // 8. ALÇAK KÖPRÜLÜ YAY/LASTİK TUTUCU & CANLI YAY / LASTİK
+    // =========================================================================
+    addBoxB(springHolderGroup, 91.5, 96.5, 77, 80, 3, 9.5, springHolderMat, 'Yay_Tutucu', 'Ön ayak Z=[3,9.5]');
+    addBoxB(springHolderGroup, 91.5, 96.5, 87, 90, 3, 9.5, springHolderMat, 'Yay_Tutucu', 'Arka ayak Z=[3,9.5]');
+    addBoxB(springHolderGroup, 91.5, 96.5, 77, 90, 7, 9.5, springHolderMat, 'Yay_Tutucu_Koprusu', '5×13×2.5 mm');
+    addBoxB(springHolderGroup, 91.5, 92.7, 80, 87, 9.5, 11.8, springHolderMat, 'Lastik_Tirnak_Ust', '2.6 mm kanal');
+    addBoxB(springHolderGroup, 95.3, 96.5, 80, 87, 9.5, 11.8, springHolderMat, 'Lastik_Tirnak_Ust', '2.6 mm kanal');
+    addBoxB(springHolderGroup, 91.5, 92.7, 80, 87, 5.8, 7.0, springHolderMat, 'Lastik_Tirnak_Alt', '2.8 mm geçirme payı');
+    addBoxB(springHolderGroup, 95.3, 96.5, 80, 87, 5.8, 7.0, springHolderMat, 'Lastik_Tirnak_Alt', '2.8 mm geçirme payı');
+    addBoxB(springHolderGroup, 91.5, 96.5, 72, 77, 3, 6, springHolderMat, 'Yay_Tutucu_Kulak', 'M3 montaj kulağı');
+    addBoxB(springHolderGroup, 91.5, 96.5, 90, 95, 3, 6, springHolderMat, 'Yay_Tutucu_Kulak', 'M3 montaj kulağı');
+
+    let tensionMode = 'spring';
+    function updateTensionElement(lift) {
+      while (tensionGroup.children.length > 0) {
+        const c = tensionGroup.children.pop();
+        if (c.geometry) c.geometry.dispose();
+      }
+      if (tensionMode === 'spring') {
+        const zEnd = 26.7 + lift;
+        const pts = [];
+        const turns = 6, segs = 104;
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs;
+          const a = t * turns * Math.PI * 2;
+          pts.push(new THREE.Vector3(SPRING_X + Math.cos(a) * 1.1, PEN_Y + Math.sin(a) * 1.1, SPRING_Z0 + t * (zEnd - SPRING_Z0)));
+        }
+        const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), segs, 0.45, 8, false), springMat);
+        tensionGroup.add(m);
+        tag(m, 'Helezon_Yay', `r=1.1 mm · 6 sarım · Boy ${(zEnd - SPRING_Z0).toFixed(2)} mm`);
+        document.getElementById('telTensionLen').textContent = `${(zEnd - SPRING_Z0).toFixed(2)} mm`;
+      } else {
+        const zTop = 30.7 + lift, zBot = 7.0;
+        const pts = [
+          new THREE.Vector3(93.4, 80.3, zTop),
+          new THREE.Vector3(94.0, 79.8, 19.0 + lift * 0.5),
+          new THREE.Vector3(94.0, 80.0, zBot),
+          new THREE.Vector3(94.0, 83.5, zBot - 0.5),
+          new THREE.Vector3(94.0, 87.0, zBot),
+          new THREE.Vector3(94.0, 87.2, 19.0 + lift * 0.5),
+          new THREE.Vector3(93.4, 86.7, zTop),
+          new THREE.Vector3(93.4, 83.5, zTop + 0.35),
+        ];
+        const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 68, 0.55, 8, true), rubberMat);
+        tensionGroup.add(m);
+        tag(m, 'Lastik_Bant', `Çift kol · Boy ${(zTop - zBot).toFixed(2)} mm`);
+        document.getElementById('telTensionLen').textContent = `${(zTop - zBot).toFixed(2)} mm`;
+      }
+    }
+    updateTensionElement(0);
+
+    // =========================================================================
+    // 9. SG92R MİNİMAL İSKELET BRAKET & ESKİ KALIN BRAKET + GERÇEK SG92R SERVO
+    // =========================================================================
+    let bracketStyle = 'minimal'; // 'minimal' | 'old'
+    let showOldGhost = false;
+    let hornPivot = new THREE.Group();
+
+    // Beli inceltilmiş Ø7.0 mm başlık + 3.6 mm bel bağlantılı M3 montaj ayağı
+    function addWaistedFoot(parent, cx, z0, z1, label) {
+      const y1 = 104.5, y2 = 117.8;
+      const r = 3.5, hw = 1.8;
+      const ang = Math.acos(hw / r); // 3.5 mm yarıçapta bel kesişim açısı
+      const s = new THREE.Shape();
+      // Alt daire (y1) dış çevresi
+      s.absarc(cx, y1, r, Math.PI / 2 - ang, -Math.PI * 1.5 + ang, true);
+      // Sağ bel -> üst daire (y2) -> sol bel
+      s.lineTo(cx - hw, y2 - Math.sin(ang) * r);
+      s.absarc(cx, y2, r, Math.PI * 1.5 - ang, -Math.PI / 2 + ang, true);
+      s.closePath();
+      s.holes.push(circlePathHole(cx, y1, 1.65));
+      s.holes.push(circlePathHole(cx, y2, 1.65));
+      const geo = new THREE.ExtrudeGeometry(s, { depth: z1 - z0, bevelEnabled: false, curveSegments: 24 });
+      const m = new THREE.Mesh(geo, bracketMat);
+      m.position.z = z0;
+      parent.add(m);
+      addEdges(m, edgeMatDark);
+      tag(m, label, 'Ø7.0 başlık · 3.6 mm bel · h=2.8 mm · 2×Ø3.3 M3');
+      return m;
+    }
+
+    // YZ düzleminde önü yuvarlatılmış M2 kulak bloğu (gerçek Ø1.8 mm pilot delikli)
+    function addRoundedEarLug(parent, x0, x1, yBack, yCenter, z0, z1, label) {
+      const r = (z1 - z0) / 2;
+      const zMid = (z0 + z1) / 2;
+      const yFrontCenter = yCenter - 1.1; // Ön kenar sy - 3.3
+      const s = new THREE.Shape();
+      s.moveTo(yBack, z0);
+      s.lineTo(yFrontCenter, z0);
+      s.absarc(yFrontCenter, zMid, r, -Math.PI / 2, Math.PI / 2, true);
+      s.lineTo(yBack, z1);
+      s.closePath();
+      s.holes.push(circlePathHole(yCenter, zMid, 0.9));
+      const geo = new THREE.ExtrudeGeometry(s, { depth: x1 - x0, bevelEnabled: false, curveSegments: 20 });
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const u = pos.getX(i), v = pos.getY(i), d = pos.getZ(i);
+        pos.setXYZ(i, x0 + d, u, v);
+      }
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, bracketMat);
+      parent.add(m);
+      addEdges(m, edgeMatDark);
+      tag(m, label, '4.5 mm et · Ø1.8 M2 pilot delikli');
+      return m;
+    }
+
+    function updateBracketTelemetry(yOffset) {
+      const isP1 = yOffset > 0;
+      const volEl = document.getElementById('telBracketVol');
+      const massEl = document.getElementById('telBracketMass');
+      const badgeEl = document.getElementById('topBracketBadge');
+      const legendEl = document.getElementById('legendText');
+
+      if (bracketStyle === 'minimal') {
+        if (!isP1) {
+          volEl.textContent = '~2.37 cm³ (-68%)';
+          volEl.className = 'text-emerald-300 font-semibold';
+          massEl.textContent = '~2.9 g (Eski 9.3 g)';
+          massEl.className = 'text-emerald-300 font-semibold';
+          badgeEl.textContent = 'Braket -68% Plastik';
+          badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          legendEl.textContent = 'Yeni İskelet: 2.37 cm³ (≈2.9 g) · Eski: 7.48 cm³ (≈9.3 g)';
+        } else {
+          volEl.textContent = '~2.92 cm³ (-61%)';
+          volEl.className = 'text-emerald-300 font-semibold';
+          massEl.textContent = '~3.6 g (Eski 9.3 g)';
+          massEl.className = 'text-emerald-300 font-semibold';
+          badgeEl.textContent = 'Braket -61% Plastik';
+          badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          legendEl.textContent = 'Yeni İskelet (1. Yol): 2.92 cm³ (≈3.6 g) · Eski: 7.48 cm³ (≈9.3 g)';
+        }
+      } else {
+        volEl.textContent = '7.48 cm³ (Referans)';
+        volEl.className = 'text-rose-300 font-semibold';
+        massEl.textContent = '~9.3 g (Kalın)';
+        massEl.className = 'text-rose-300 font-semibold';
+        badgeEl.textContent = 'Eski Kalın Braket';
+        badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        legendEl.textContent = 'Eski Kalın: 7.48 cm³ (≈9.3 g) · Yeni İskelet ile %68 tasarruf';
+      }
+    }
+
+    function rebuildServoAssembly(yOffset) {
+      pruneGroupRefs(servoAssemblyGroup);
+      while (servoAssemblyGroup.children.length > 0) {
+        const c = servoAssemblyGroup.children.pop();
+        if (c.geometry) c.geometry.dispose();
+      }
+      const isP1 = yOffset > 0;
+      const sy = 104.5 + yOffset;
+      const sz = 24.0;
+      const footY0 = isP1 ? 108.8 : 101.0;
+      const footY1 = isP1 ? 122.0 : 121.5;
+
+      if (bracketStyle === 'minimal') {
+        // 1. 2× İnce beli inceltilmiş M3 montaj ayağı (Z=[3.0, 5.8], 2.8 mm)
+        addWaistedFoot(servoAssemblyGroup, 58.25, 3.0, 5.8, 'Minimal_Ayak_Sol');
+        addWaistedFoot(servoAssemblyGroup, 91.75, 3.0, 5.8, 'Minimal_Ayak_Sag');
+
+        // 2. Yükseltilmiş ince köprü kirişi (Z=[5.8, 9.4], 3.6×3.2 mm)
+        const bridgeY0 = isP1 ? 110.4 : 111.0;
+        const bridgeY1 = isP1 ? 113.6 : 114.2;
+        addBoxB(servoAssemblyGroup, 56.45, 93.55, bridgeY0, bridgeY1, 5.8, 9.4, bracketMat, 'Minimal_Kopru_Kirisi', `37.1×3.2×3.6 mm · Y=[${bridgeY0},${bridgeY1}]`, edgeMatDark);
+
+        // 1. Yol: Köprüyü arka duvara (Y=122) bağlayan 3 ince Y-bağlantı kirişi
+        if (isP1) {
+          addBoxB(servoAssemblyGroup, 62.0, 65.2, 110.4, 122.0, 5.8, 9.4, bracketMat, 'Y_Baglanti_Sol', '3.2×11.6×3.6 mm', edgeMatDark);
+          addBoxB(servoAssemblyGroup, 67.7, 72.2, 110.4, 122.0, 5.8, 9.4, bracketMat, 'Y_Baglanti_Orta', '4.5×11.6×3.6 mm', edgeMatDark);
+          addBoxB(servoAssemblyGroup, 84.8, 88.0, 110.4, 122.0, 5.8, 9.4, bracketMat, 'Y_Baglanti_Sag', '3.2×11.6×3.6 mm', edgeMatDark);
+          // Alt M2 kulak bloğu altında dikey destek takozu
+          addBoxB(servoAssemblyGroup, 67.7, 72.2, 110.4, 113.6, 9.4, 13.8, bracketMat, 'Kulak_Destek_Takozu', '4.5×3.2×4.4 mm', edgeMatDark);
+        }
+
+        // 3. Açık üçgen XZ iskelet kafes (3.2 mm et kalınlığı)
+        const trussY0 = isP1 ? 118.8 : 111.0;
+        const trussY1 = isP1 ? 122.0 : 114.2;
+        // Tek ince dikey kulak omurgası
+        addBoxB(servoAssemblyGroup, 67.7, 72.2, trussY0, trussY1, 9.4, 45.6, bracketMat, 'Iskelet_Omurga', `4.5×3.2×36.2 mm · Y=[${trussY0},${trussY1}]`, edgeMatDark);
+        // Sağ diyagonal kafes kolu
+        const rStart = isP1 ? 86.4 : 91.0;
+        addStrutXZ(servoAssemblyGroup, rStart, 9.4, 72.2, 41.0, 3.2, trussY0, trussY1, bracketMat, 'Sag_Diyagonal_Kol', `3.2 mm · (${rStart},9.4)→(72.2,41.0)`);
+        // Sol diyagonal kafes kolu
+        const lStart = isP1 ? 63.6 : 59.0;
+        addStrutXZ(servoAssemblyGroup, lStart, 9.4, 67.7, 23.0, 3.2, trussY0, trussY1, bracketMat, 'Sol_Diyagonal_Kol', `3.2 mm · (${lStart},9.4)→(67.7,23.0)`);
+
+        // 4. 2× Önü yuvarlatılmış M2 kulak sıkma bloğu (gerçek Ø1.8 mm pilot delikli)
+        addRoundedEarLug(servoAssemblyGroup, 67.7, 72.2, trussY0, sy, 13.8, 18.2, 'M2_Kulak_Alt');
+        addRoundedEarLug(servoAssemblyGroup, 67.7, 72.2, trussY0, sy, 41.2, 45.6, 'M2_Kulak_Ust');
+
+        // 5. Kompakt sağ dönme-önleyici L-stoper
+        if (!isP1) {
+          addBoxB(servoAssemblyGroup, 84.7, 87.3, 107.0, 111.2, 17.0, 24.0, bracketMat, 'Sag_AntiTwist_Stoper', '2.6×4.2×7.0 mm · 0.2 mm boşluk', edgeMatDark);
+        } else {
+          addBoxB(servoAssemblyGroup, 84.7, 87.3, 114.8, 119.0, 13.0, 23.0, bracketMat, 'Sag_AntiTwist_Stoper', '2.6×4.2×10.0 mm · 0.2 mm boşluk', edgeMatDark);
+        }
+
+        // İsteğe bağlı Eski Kalın Braket Hayaleti (kıyaslama amaçlı)
+        if (showOldGhost) {
+          addGhostBoxB(servoAssemblyGroup, 53.5, 63.0, footY0, footY1, 3.0, 8.5);
+          addGhostBoxB(servoAssemblyGroup, 87.0, 96.5, footY0, footY1, 3.0, 8.5);
+          addGhostBoxB(servoAssemblyGroup, 59.0, 91.0, 111.2 + yOffset, 114.2 + yOffset, 6.0, 47.0);
+          addGhostBoxB(servoAssemblyGroup, 67.7, 72.2, 99.5 + yOffset, 111.7 + yOffset, 13.0, 18.2);
+          addGhostBoxB(servoAssemblyGroup, 67.7, 72.2, 99.5 + yOffset, 111.7 + yOffset, 41.2, 46.5);
+          addGhostBoxB(servoAssemblyGroup, 85.0, 88.0, 99.5 + yOffset, 111.7 + yOffset, 18.5, 41.0);
+        }
+      } else {
+        // Eski Kalın Braket (Referans: 7.48 cm³)
+        addBoxB(servoAssemblyGroup, 53.5, 63.0, footY0, footY1, 3.0, 8.5, bracketMat, 'Eski_Servo_Braketi', `Sol ayak Y=[${footY0},${footY1}]`, edgeMatDark);
+        addBoxB(servoAssemblyGroup, 87.0, 96.5, footY0, footY1, 3.0, 8.5, bracketMat, 'Eski_Servo_Braketi', `Sağ ayak Y=[${footY0},${footY1}]`, edgeMatDark);
+        addBoxB(servoAssemblyGroup, 59.0, 91.0, 111.2 + yOffset, 114.2 + yOffset, 6.0, 47.0, bracketMat, 'Eski_Servo_Braketi', 'Kalın arka plaka 32×3×41 mm', edgeMatDark);
+        addBoxB(servoAssemblyGroup, 67.7, 72.2, 99.5 + yOffset, 111.7 + yOffset, 13.0, 18.2, bracketMat, 'Eski_Servo_Braketi', 'Alt M2 kulak bloğu', edgeMatDark);
+        addBoxB(servoAssemblyGroup, 67.7, 72.2, 99.5 + yOffset, 111.7 + yOffset, 41.2, 46.5, bracketMat, 'Eski_Servo_Braketi', 'Üst M2 kulak bloğu', edgeMatDark);
+        addBoxB(servoAssemblyGroup, 85.0, 88.0, 99.5 + yOffset, 111.7 + yOffset, 18.5, 41.0, bracketMat, 'Eski_Servo_Braketi', 'Sağ yaslama kolu 3×12.2×22.5 mm', edgeMatDark);
+      }
+
+      // 4 adet görsel M3 taban vidası (Ø5.5 mm başlık, Z=[5.8,8.8])
+      const inspect = document.getElementById('chkInspectInside').checked;
+      for (const [vx, vy] of SERVO_BRAKET_VIDALAR) {
+        const head = markInspectHide(addCylZ(servoAssemblyGroup, vx, vy, 5.8, 8.8, 2.75, screwMat, 18, 'M3_Braket_Vidasi', 'Ø5.5 başlık · Z=[5.8,8.8]'));
+        head.visible = !inspect;
+      }
+
+      // SG92R Servo gövde + kulaklar + dişliler + mil + M2 vidalar
+      addBoxB(servoAssemblyGroup, 61.7, 84.5, sy - 6.25, sy + 6.25, 18.5, 40.9, servoBodyMat, 'SG92R_Servo', '22.8×12.5×22.4 mm');
+      addBoxB(servoAssemblyGroup, 64.95, 67.45, sy - 6.25, sy + 6.25, 13.6, 45.8, servoBodyMat, 'SG92R_Kulaklar', '2.5×12.5×32.2 mm');
+      addCylX(servoAssemblyGroup, 59.2, 61.7, sy, sz, 5.9, servoBodyMat, 28, 'SG92R_Disli', 'Ø11.8 mm');
+      addCylX(servoAssemblyGroup, 59.6, 61.7, sy, 30.2, 3.0, servoBodyMat, 20);
+      addCylX(servoAssemblyGroup, 57.9, 60.7, sy, sz, 2.4, servoHornMat, 20, 'SG92R_Mil', 'Ø4.8 mm frezeli mil');
+      addCylX(servoAssemblyGroup, 63.7, 71.2, sy, 16.1, 1.0, screwMat, 14);
+      addCylX(servoAssemblyGroup, 63.7, 71.2, sy, 43.3, 1.0, screwMat, 14);
+
+      // 15.0 mm siyah servo kolu (horn)
+      hornPivot = new THREE.Group();
+      hornPivot.position.set(59.5, sy, sz);
+      servoAssemblyGroup.add(hornPivot);
+      addCylX(hornPivot, -1.8, 1.8, 0, 0, 3.8, servoHornMat, 20);
+      addBox(hornPivot, 0, -HORN_LEN / 2, 0, 3.2, HORN_LEN, 4.2, servoHornMat, 'SG92R_Kol', '15.0 mm siyah horn');
+      addCylX(hornPivot, -1.8, 1.8, -HORN_LEN, 0, 2.2, servoHornMat, 20);
+
+      updateBracketTelemetry(yOffset);
+    }
+    rebuildServoAssembly(0.0);
+
+    // =========================================================================
+    // 10. DİĞER ELEKTRONİK, BİLYELER, KAPAK & L-ÇAPALAR
+    // =========================================================================
+    for (const [bx, by] of [[21.5, 14.5], [128.5, 14.5], [75.0, 111.0]]) {
+      addCylZ(ballsGroup, bx, by, 3.0, 5.0, 11.0, ballSocketMat, 28, 'Bilye_Yuvasi', 'Snap-fit Ø22 flanş');
+      addCylZ(ballsGroup, bx, by, 0.0, 3.0, 9.1, ballSocketMat, 28);
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(7.5, 24, 24), ballSteelMat);
+      sp.position.set(bx, by, -5.0);
+      ballsGroup.add(sp);
+      tag(sp, 'Celik_Bilye', 'Ø15 mm');
+    }
+
+    addBoxB(elecGroup, 36.0, 114.0, 3.0, 63.0, 3.0, 25.0, battMat, 'Pil_3x18650', '78×60×22 mm');
+    addBoxB(elecGroup, 25.0, 146.0, 4.0, 62.0, 28.0, 31.0, shelfMat, 'Kart_Rafi', '121×58×3 mm');
+    addBoxB(elecGroup, 76.9, 145.5, 6.3, 59.7, 31.0, 69.0, d1Mat, 'D1R32_CNC_Shield', '68.6×53.4×38 mm');
+    addBoxB(elecGroup, 38.0, 54.0, 8.0, 58.0, 31.0, 35.0, bmsMat, 'BMS_3S', '16×50×4 mm');
+    addBoxB(elecGroup, 6.0, 9.0, 6.0, 72.0, 3.0, 78.0, railPlateMat, 'Kizak_Plaka', '3×66×75 mm');
+    addBoxB(elecGroup, 9.0, 23.0, 6.0, 72.0, 30.0, 66.0, lmMat, 'LM2596', '14×66×36 mm');
+    addBoxB(elecGroup, 9.0, 15.0, 18.0, 40.0, 6.0, 18.0, ipMat, 'IP2326_TypeC', '6×22×12 mm');
+    addBoxB(elecGroup, 4.0, 14.0, 47.5, 65.5, 13.5, 25.5, swMat, 'Anahtar', '10×18×12 mm');
+
+    for (const [label, mx] of [['NEMA17_Sol', 30], ['NEMA17_Sag', 120]]) {
+      addBoxB(motorsGroup, mx - 21.15, mx + 21.15, 73.85, 116.15, 30.0, 70.0, motorMat, label, '42.3×42.3×40.0 mm');
+      addCylZ(motorsGroup, mx, 95.0, 6.0, 30.0, 2.5, shaftMat, 20, `${label}_Mil`, 'Ø5×24 mm D-mil');
+    }
+
+    const lidShape = roundedRectShape(0, 0, 150, 125, 4.0);
+    lidShape.holes.push(circlePathHole(75, 83.5, 11.0));
+    lidShape.holes.push(rectPathHole(54, 17, 80, 35));
+    const lidMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(lidShape, { depth: 3.0, bevelEnabled: false, curveSegments: 32 }), lidMat);
+    lidGroup.add(lidMesh);
+    addEdges(lidMesh, edgeMatLight);
+    tag(lidMesh, 'On_Kapak', '150×125×3 mm · Ø22 kalem + OLED penceresi');
+    addBox(lidGroup, 77.0, 26.0, -3.0, 44.5, 27.7, 5.0, oledMat, 'OLED_4Buton', '44.5×27.7×5 mm');
+    for (const [mx, my] of KAPAK_MIKNATISLAR) {
+      addCylZ(lidGroup, mx, my, -0.2, 2.0, 1.0, magnetOrangeMat, 14);
+    }
+    lidGroup.position.z = 110;
+
+    function buildLCap(isRight) {
+      const s = new THREE.Shape();
+      if (!isRight) {
+        s.moveTo(3, 24.5); s.lineTo(29, 24.5); s.lineTo(29, 70.5); s.lineTo(75, 70.5);
+        s.absarc(75, 83.5, 12, -Math.PI / 2, -Math.PI * 1.5, true);
+        s.lineTo(75, 96.5); s.lineTo(3, 96.5); s.closePath();
+      } else {
+        s.moveTo(147, 24.5); s.lineTo(121, 24.5); s.lineTo(121, 70.5); s.lineTo(75, 70.5);
+        s.absarc(75, 83.5, 12, -Math.PI / 2, Math.PI / 2, false);
+        s.lineTo(75, 96.5); s.lineTo(147, 96.5); s.closePath();
+      }
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 6.6, bevelEnabled: false, curveSegments: 32 }), isRight ? capSagMat : capSolMat);
+      m.position.z = -6.6;
+      capsGroup.add(m);
+      addEdges(m, edgeMatDark);
+      tag(m, isRight ? 'Capa_Sag_72x72' : 'Capa_Sol_72x72', '72×72×6.6 mm · Ø24 kalem oyuğu');
+    }
+    buildLCap(false);
+    buildLCap(true);
+
+    // =========================================================================
+    // 11. İKİ MİNİK TEMAS NOKTASININ CANLI VURGUSU (Rev. 3)
+    // =========================================================================
+    const conflictBoxes = [];
+    function addConflictBox(x0, x1, y0, y1, z0, z1, name, dims) {
+      const geo = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+      const m = new THREE.Mesh(geo, conflictMat);
+      m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      const wire = new THREE.LineSegments(new THREE.EdgesGeometry(geo), conflictWireMat);
+      m.add(wire);
+      conflictGroup.add(m);
+      tag(m, name, dims);
+      conflictBoxes.push(m);
+    }
+    addConflictBox(73.5, 76.5, 63.5, 64.0, 3.0, 3.5, 'Temas_1_Payanda_Pil', '0.5 mm çakışma (Y=63.5↔64.0)');
+    addConflictBox(96.2, 96.5, 79.0, 88.0, 30.0, 30.7, 'Temas_2_YayKulagi_Yuva', '0.3 mm sürtme (X=96.2↔96.5)');
+
+    // =========================================================================
+    // 12. KİNEMATİK, MODLAR, TOOLTIP & KAMERA KONTROLLERİ
+    // =========================================================================
+    let isPath1 = false;
+    let currentDeg = 0;
+    let currentLift = 0;
+    let animRunning = false;
+    let animPhase = 0;
+
+    function applyKinematics(deg) {
+      currentDeg = deg;
+      const rad = (deg * Math.PI) / 180;
+      currentLift = Math.max(0, (24.0 + HORN_LEN * Math.sin(rad) + 2.2) - 26.7);
+
+      hornPivot.rotation.x = -rad;
+      penLiftGroup.position.z = currentLift;
+      updateTensionElement(currentLift);
+
+      document.getElementById('angleVal').textContent = `${deg.toFixed(1)}°`;
+      document.getElementById('telLift').textContent = `${currentLift.toFixed(2)} mm`;
+      const gap = (26.7 - (24.0 + HORN_LEN * Math.sin(rad) + 2.2));
+      document.getElementById('telHornGap').textContent = gap > 0.01 ? `+${gap.toFixed(2)} mm` : 'Temasta';
+
+      const topBadge = document.getElementById('topStatusBadge');
+      if (currentLift <= 0.001) {
+        topBadge.textContent = `${deg.toFixed(0)}° Yazım`;
+        topBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      } else {
+        topBadge.textContent = `Kalkık +${currentLift.toFixed(2)} mm`;
+        topBadge.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40';
+      }
+
+      if (conflictBoxes[1]) {
+        const z0 = Math.max(30.0, 26.7 + currentLift);
+        const z1 = Math.max(30.05, 30.7 + currentLift);
+        conflictBoxes[1].scale.z = Math.max(0.1, (z1 - z0) / 0.7);
+        conflictBoxes[1].position.z = (z0 + z1) / 2;
+      }
+    }
+
+    function setDesignMode(path1) {
+      isPath1 = path1;
+      rebuildGuideFrontGusset(path1 ? 64.2 : 63.5);
+      rebuildPenLugs(path1);
+      rebuildServoAssembly(path1 ? 7.8 : 0.0);
+      applyKinematics(currentDeg);
+
+      document.getElementById('btnModeRev3').className = !path1
+        ? 'px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-sky-600/30 border-sky-400/70 text-sky-100'
+        : 'px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-slate-800/80 border-slate-700/70 text-slate-300 hover:bg-slate-700/70';
+      document.getElementById('btnModePath1').className = path1
+        ? 'px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-emerald-600/30 border-emerald-400/70 text-emerald-100'
+        : 'px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-slate-800/80 border-slate-700/70 text-slate-300 hover:bg-slate-700/70';
+
+      document.getElementById('telServoGap').textContent = path1 ? '9.75 mm' : '1.95 mm';
+      document.getElementById('modeHint').textContent = path1
+        ? '0.00 mm temas! Servo arka duvara (Y=122) dayalı, kovan arası 9.75 mm.'
+        : 'Mevcut kodda 2 minik temas (0.5 mm / 0.3 mm) kırmızı kutularla vurgulanır.';
+
+      const cb = document.getElementById('topConflictBadge');
+      if (path1) {
+        cb.textContent = '0.00 mm Temas Yok';
+        cb.className = 'hidden md:inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      } else {
+        cb.textContent = '2 Minik Temas';
+        cb.className = 'hidden md:inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+      }
+      conflictGroup.visible = !path1 && document.getElementById('chkHighlightContacts').checked;
+    }
+
+    function setBracketStyle(style) {
+      bracketStyle = style;
+      document.getElementById('btnBracketMinimal').className = style === 'minimal'
+        ? 'px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-emerald-600/30 border-emerald-400/70 text-emerald-100'
+        : 'px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-slate-800/80 border-slate-700/70 text-slate-300 hover:bg-slate-700/70';
+      document.getElementById('btnBracketOld').className = style === 'old'
+        ? 'px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-rose-600/30 border-rose-400/70 text-rose-100'
+        : 'px-2 py-1.5 rounded-xl border text-[10px] font-semibold transition bg-slate-800/80 border-slate-700/70 text-slate-300 hover:bg-slate-700/70';
+      rebuildServoAssembly(isPath1 ? 7.8 : 0.0);
+      applyKinematics(currentDeg);
+    }
+
+    function syncVisibility() {
+      const inspect = document.getElementById('chkInspectInside').checked;
+      motorsGroup.visible = !inspect && document.getElementById('chkMotors').checked;
+      elecGroup.visible = document.getElementById('chkElec').checked;
+      spoolsGroup.visible = document.getElementById('chkSpools').checked;
+      capsGroup.visible = document.getElementById('chkCaps').checked;
+      conflictGroup.visible = !isPath1 && document.getElementById('chkHighlightContacts').checked;
+
+      for (const m of inspectHiddenMeshes) m.visible = !inspect;
+
+      const lidMode = document.getElementById('selLidMode').value;
+      lidGroup.visible = lidMode !== 'hidden';
+      lidGroup.position.z = lidMode === 'open' ? 110 : 84;
+    }
+
+    // Event Listeners
+    document.getElementById('btnModeRev3').addEventListener('click', () => setDesignMode(false));
+    document.getElementById('btnModePath1').addEventListener('click', () => setDesignMode(true));
+
+    document.getElementById('btnBracketMinimal').addEventListener('click', () => setBracketStyle('minimal'));
+    document.getElementById('btnBracketOld').addEventListener('click', () => setBracketStyle('old'));
+    document.getElementById('chkOldGhost').addEventListener('change', e => {
+      showOldGhost = e.target.checked;
+      rebuildServoAssembly(isPath1 ? 7.8 : 0.0);
+      applyKinematics(currentDeg);
+    });
+
+    const servoSlider = document.getElementById('servoSlider');
+    servoSlider.addEventListener('input', () => {
+      animRunning = false;
+      applyKinematics(parseFloat(servoSlider.value));
+    });
+    document.getElementById('btnServo0').addEventListener('click', () => { animRunning = false; servoSlider.value = 0; applyKinematics(0); });
+    document.getElementById('btnServo25').addEventListener('click', () => { animRunning = false; servoSlider.value = 25; applyKinematics(25); });
+    document.getElementById('btnAnim').addEventListener('click', () => { animRunning = !animRunning; });
+
+    document.getElementById('boxOpacitySlider').addEventListener('input', e => {
+      const v = parseFloat(e.target.value);
+      boxMat.opacity = v;
+      boxMat.depthWrite = v >= 0.96;
+      document.getElementById('boxOpVal').textContent = v.toFixed(2);
+    });
+
+    document.getElementById('btnTensionSpring').addEventListener('click', () => {
+      tensionMode = 'spring';
+      document.getElementById('btnTensionSpring').className = 'px-2 py-1 rounded-lg border text-[10px] font-semibold transition bg-amber-500/25 border-amber-400/70 text-amber-200';
+      document.getElementById('btnTensionRubber').className = 'px-2 py-1 rounded-lg border text-[10px] font-semibold transition bg-slate-800 border-slate-700/70 text-slate-300 hover:bg-slate-700';
+      updateTensionElement(currentLift);
+    });
+    document.getElementById('btnTensionRubber').addEventListener('click', () => {
+      tensionMode = 'rubber';
+      document.getElementById('btnTensionRubber').className = 'px-2 py-1 rounded-lg border text-[10px] font-semibold transition bg-amber-500/25 border-amber-400/70 text-amber-200';
+      document.getElementById('btnTensionSpring').className = 'px-2 py-1 rounded-lg border text-[10px] font-semibold transition bg-slate-800 border-slate-700/70 text-slate-300 hover:bg-slate-700';
+      updateTensionElement(currentLift);
+    });
+
+    ['chkHighlightContacts', 'chkInspectInside', 'chkMotors', 'chkElec', 'chkSpools', 'chkCaps', 'selLidMode'].forEach(id => {
+      document.getElementById(id).addEventListener('change', syncVisibility);
+    });
+
+    document.getElementById('btnLeftCollapse').addEventListener('click', () => {
+      const hidden = document.getElementById('leftPanelBody').classList.toggle('hidden');
+      document.getElementById('leftChevron').textContent = hidden ? '▶' : '▼';
+    });
+    document.getElementById('btnTelCollapse').addEventListener('click', () => {
+      const hidden = document.getElementById('telBody').classList.toggle('hidden');
+      document.getElementById('telChevron').textContent = hidden ? '▲' : '▼';
+    });
+
+    // Kamera kısayolları
+    function setCam(px, py, pz, tx, ty, tz) {
+      camera.position.set(px, py, pz);
+      controls.target.set(tx, ty, tz);
+      controls.update();
+    }
+    document.getElementById('btnCamIso').addEventListener('click', () => setCam(-45, -62, 162, 75, 62.5, 26));
+    document.getElementById('btnCamTop').addEventListener('click', () => setCam(75, 62.5, 215, 75, 62.5, 20));
+    document.getElementById('btnCamFront').addEventListener('click', () => setCam(75, -135, 42, 75, 62.5, 32));
+    document.getElementById('btnCamGuide').addEventListener('click', () => setCam(56, 36, 78, 55, 86, 22));
+    document.getElementById('btnCamServo').addEventListener('click', () => setCam(34, 146, 56, 72, 102, 26));
+    document.getElementById('btnCamContact').addEventListener('click', () => setCam(118, 56, 48, 86, 76, 18));
+    document.getElementById('btnCamBracket').addEventListener('click', () => setCam(36, 158, 62, 74, 108, 25));
+
+    // Raycaster Hover & Click Tooltip
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const tooltip = document.getElementById('partTooltip');
+    const tooltipName = document.getElementById('tooltipName');
+    const tooltipDim = document.getElementById('tooltipDim');
+    const selectedText = document.getElementById('selectedText');
+
+    function pickAt(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(pickable, false).filter(h => {
+        let p = h.object;
+        while (p) { if (!p.visible) return false; p = p.parent; }
+        return true;
+      });
+      return hits.length > 0 ? hits[0].object : null;
+    }
+
+    renderer.domElement.addEventListener('pointermove', e => {
+      const obj = pickAt(e);
+      if (obj && obj.userData.partName) {
+        tooltip.classList.remove('hidden');
+        tooltip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - 220)}px`;
+        tooltip.style.top = `${Math.min(e.clientY + 14, window.innerHeight - 60)}px`;
+        tooltipName.textContent = obj.userData.partName;
+        tooltipDim.textContent = obj.userData.partDims || '';
+      } else {
+        tooltip.classList.add('hidden');
+      }
+    });
+
+    renderer.domElement.addEventListener('click', e => {
+      const obj = pickAt(e);
+      if (obj && obj.userData.partName) {
+        selectedText.textContent = `${obj.userData.partName} — ${obj.userData.partDims}`;
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 13. ANA ANİMASYON DÖNGÜSÜ
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+
+      if (animRunning) {
+        animPhase += 0.032;
+        const deg = (Math.sin(animPhase) * 0.5 + 0.5) * 25;
+        servoSlider.value = deg.toFixed(1);
+        applyKinematics(deg);
+      }
+
+      if (conflictGroup.visible) {
+        conflictMat.opacity = 0.35 + 0.30 * Math.sin(performance.now() * 0.006);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      syncVisibility();
+      animate();
+    };
+  </script>
+</body>
+</html>
